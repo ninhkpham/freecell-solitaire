@@ -1,5 +1,25 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# my-first-t3-code
+# FreeCell
+
+FreeCell Solitaire in PureScript and Halogen, with numbered Windows deals,
+undo/redo, solver-backed hints, a timer and a win/loss history.
+
+```sh
+npm install
+npm start      # build, then serve at http://localhost:8000
+npm test       # rules, saving, statistics and solver tests
+npm run build  # static site in dist/
+```
+
+Press `?` in the game for the rules and keyboard shortcuts.
+
+- `src/FreeCell`: the game itself, independent of the page (except `Storage`)
+- `src/UI`: the Halogen interface
+- `src/Worker.purs`: runs the solver in the background
+
+The game and history are kept in the browser's `localStorage`.
+
+Card artwork by [Adrian Kennard](https://www.me.uk/cards/), released under CC0.
 
 Created in [T3 Code](https://t3.codes).

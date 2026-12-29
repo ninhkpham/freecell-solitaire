@@ -1,0 +1,41 @@
+package:
+  name: freecell
+  dependencies:
+    - aff
+    - argonaut-codecs
+    - argonaut-core
+    - arrays
+    - console
+    - datetime
+    - effect
+    - either
+    - exceptions
+    - foldable-traversable
+    - foreign-object
+    - halogen
+    - halogen-subscriptions
+    - integers
+    - js-date
+    - maybe
+    - now
+    - nullable
+    - numbers
+    - ordered-collections
+    - prelude
+    - random
+    - refs
+    - strings
+    - transformers
+    - tuples
+    - web-dom
+    - web-events
+    - web-html
+    - web-storage
+    - web-uievents
+  test:
+    main: Test.Main
+    dependencies: []
+workspace:
+  packageSet:
+    registry: 88.0.2
+  extraPackages: {}

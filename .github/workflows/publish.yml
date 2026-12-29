@@ -1,0 +1,46 @@
+# Tests and builds main, then publishes dist/ to the gh-pages branch.
+name: Publish
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency: publish
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Push dist to gh-pages
+        run: |
+          touch dist/.nojekyll
+          git fetch origin gh-pages
+          git --work-tree=dist add --all --force .
+          tree=$(git write-tree)
+          if [ "$tree" = "$(git rev-parse 'FETCH_HEAD^{tree}')" ]; then
+            echo "The site is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          commit=$(git commit-tree "$tree" -p FETCH_HEAD -m "Publish FreeCell from ${GITHUB_SHA::7}")
+          git push origin "$commit:refs/heads/gh-pages"
+      # Pushes made with the workflow's own token may not start a Pages build.
+      - name: Request a Pages build
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+        env:
+          GH_TOKEN: ${{ github.token }}

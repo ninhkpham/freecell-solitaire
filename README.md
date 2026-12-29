@@ -2,6 +2,8 @@
 
 # FreeCell
 
+[Play it here.](https://ninhkpham.github.io/freecell-solitaire/)
+
 FreeCell Solitaire in PureScript and Halogen, with numbered Windows deals,
 undo/redo, solver-backed hints, a timer and a win/loss history.
 
@@ -19,6 +21,8 @@ Press `?` in the game for the rules and keyboard shortcuts.
 - `src/Worker.purs`: runs the solver in the background
 
 The game and history are kept in the browser's `localStorage`.
+
+Pushing to `main` runs the tests, then updates the site if they pass.
 
 Card artwork by [Adrian Kennard](https://www.me.uk/cards/), released under CC0.
 

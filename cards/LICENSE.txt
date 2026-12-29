@@ -1,0 +1,6 @@
+Card artwork by Adrian Kennard (RevK), https://www.me.uk/cards/
+Released under CC0 1.0 (public domain):
+https://creativecommons.org/publicdomain/zero/1.0/legalcode
+The court cards are based on 19th-century Goodall & Son designs.
+
+Changed here: the outline and corner labels are removed; the game draws its own.

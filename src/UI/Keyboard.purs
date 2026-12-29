@@ -14,6 +14,7 @@ data Command
   | Undo
   | Redo
   | Hint
+  | Solve
   | NewGame
   | Pause
   | Cancel
@@ -38,6 +39,7 @@ commandFor key event
   | otherwise = case key of
       "f" -> Just (ChoosePile Foundation)
       "h" -> Just Hint
+      "s" -> Just Solve
       "n" -> Just NewGame
       "f2" -> Just NewGame
       "p" -> Just Pause

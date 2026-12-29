@@ -46,6 +46,7 @@ type State =
   , movedAt :: Number -- when the last move was made, to tell it from a double-click
   , hint :: Maybe Move
   , thinking :: Boolean
+  , solving :: Boolean -- Solve is playing the game out, one move per tick
   , solution :: Map String Move -- the next winning move for each position on a solved line
   , message :: String
   , dialog :: Maybe Dialog
@@ -68,7 +69,9 @@ data Action
   | UndoMove
   | RedoMove
   | AskHint
+  | ToggleSolve
   | SolverReplied String (Nullable Json)
+  | CelebrationOver
   | TogglePause
   | SetAutoPlay Boolean
   | RequestDeal NewDeal

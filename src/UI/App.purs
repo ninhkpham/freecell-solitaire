@@ -33,6 +33,7 @@ import Halogen.Query.Event (eventListener)
 import Halogen.Subscription as HS
 import UI.Board (board)
 import UI.Browser as Browser
+import UI.Celebration (celebrate)
 import UI.Dialogs (dialogView)
 import UI.Keyboard as K
 import UI.Types (Action(..), Dialog(..), NewDeal(..), State, present, won)
@@ -60,6 +61,7 @@ initialState =
   , movedAt: 0.0
   , hint: Nothing
   , thinking: false
+  , solving: false
   , solution: M.empty
   , message: ""
   , dialog: Nothing
@@ -78,6 +80,7 @@ newGame id number =
   , elapsed: 0.0
   , undos: 0
   , hints: 0
+  , autoSolved: false
   }
 
 -- Rendering
@@ -99,6 +102,7 @@ render state = HH.div [ cls "app" ]
               , button "Undo" UndoMove (canPlay && not (A.null (History.steps state.game.history)))
               , button "Redo" RedoMove (canPlay && isJust (History.redo state.game.history))
               , button "Hint" AskHint (canPlay && not state.thinking)
+              , button (if state.solving then "Stop" else "Solve") ToggleSolve canPlay
               , button (if state.paused then "Resume" else "Pause") TogglePause (state.game.started && not (won state))
               , button "Statistics" (OpenDialog Statistics) true
               , button "Help" (OpenDialog HelpDialog) true
@@ -165,6 +169,7 @@ handleAction = case _ of
     listen "pointercancel" (const (Just PressCancel))
 
   Tick -> do
+    solveStep
     before <- H.gets _.game.elapsed
     accrueTime
     after <- H.gets _.game.elapsed
@@ -192,6 +197,7 @@ handleAction = case _ of
           K.Undo -> handleAction UndoMove
           K.Redo -> handleAction RedoMove
           K.Hint -> handleAction AskHint
+          K.Solve -> handleAction ToggleSolve
           K.NewGame -> handleAction (RequestDeal Random)
           K.Pause -> handleAction TogglePause
           K.Help -> handleAction (OpenDialog HelpDialog)
@@ -247,6 +253,7 @@ handleAction = case _ of
         _ -> pure unit
 
   UndoMove -> do
+    stopSolving
     state <- H.get
     unless (state.paused || won state) $ for_ (History.undo state.game.history) \history -> do
       changeBoard _ { history = history, undos = state.game.undos + 1 }
@@ -265,12 +272,13 @@ handleAction = case _ of
       let key = boardKey (present state)
       case M.lookup key state.solution of
         Just move -> showHint "Hint" move
-        Nothing -> do
-          H.modify_ _ { thinking = true, message = "Looking for a winning line…" }
-          reply <- H.liftEffect HS.create
-          void $ H.subscribe reply.emitter
-          H.liftEffect $ Browser.askSolver (encodeBoard (present state))
-            (HS.notify reply.listener <<< SolverReplied key)
+        Nothing -> findSolution
+
+  ToggleSolve -> do
+    solving <- H.gets _.solving
+    if solving then stopSolving
+    else playing $ H.modify_ _
+      { solving = true, selection = Nothing, press = Nothing, hint = Nothing, message = searching }
 
   SolverReplied key reply -> do
     state <- H.get
@@ -278,10 +286,13 @@ handleAction = case _ of
       H.modify_ _ { thinking = false }
       showOutcome reply
 
+  CelebrationOver -> openDialog WonDialog
+
   TogglePause -> do
     state <- H.get
     when (state.game.started && not (won state)) do
       accrueTime
+      stopSolving
       stopThinking
       H.modify_ _ { paused = not state.paused, selection = Nothing, press = Nothing, message = "" }
 
@@ -319,19 +330,27 @@ currentTime = unwrap <<< unInstant <$> now
 say :: forall o m. String -> App o m Unit
 say message = H.modify_ _ { message = message }
 
--- | Run something only while the board accepts moves.
-playing :: forall o m. App o m Unit -> App o m Unit
+searching :: String
+searching = "Looking for a winning line…"
+
+-- | Run a player's action, only while the board accepts moves. It takes over
+-- | from Solve.
+playing :: forall o m. MonadAff m => App o m Unit -> App o m Unit
 playing action = do
   state <- H.get
-  unless (state.paused || isJust state.dialog || won state) action
+  unless (state.paused || isJust state.dialog || won state) do
+    stopSolving
+    action
 
 cancel :: forall o m. MonadAff m => App o m Unit
 cancel = do
+  stopSolving
   H.modify_ _ { dialog = Nothing, selection = Nothing, press = Nothing, hint = Nothing, message = "" }
   stopThinking
 
 openDialog :: forall o m. MonadAff m => Dialog -> App o m Unit
 openDialog dialog = do
+  stopSolving
   accrueTime
   H.modify_ _ { dialog = Just dialog, selection = Nothing, press = Nothing, dealInput = "" }
   H.liftEffect $ Browser.focusFirst case dialog of
@@ -364,6 +383,36 @@ stopThinking = do
   H.modify_ _ { thinking = false }
   H.liftEffect Browser.cancelSolver
 
+stopSolving :: forall o m. MonadAff m => App o m Unit
+stopSolving = do
+  solving <- H.gets _.solving
+  when solving do
+    H.modify_ _ { solving = false, message = "" }
+    stopThinking
+
+-- | Ask the worker for a winning line from the present position.
+findSolution :: forall o m. MonadAff m => App o m Unit
+findSolution = do
+  b <- H.gets present
+  H.modify_ _ { thinking = true, message = searching }
+  reply <- H.liftEffect HS.create
+  void $ H.subscribe reply.emitter
+  H.liftEffect $ Browser.askSolver (encodeBoard b)
+    (HS.notify reply.listener <<< SolverReplied (boardKey b))
+
+-- | Play the next move of the winning line, or go and find one.
+solveStep :: forall o m. MonadAff m => App o m Unit
+solveStep = do
+  state <- H.get
+  when (state.solving && not state.thinking) $
+    case M.lookup (boardKey (present state)) state.solution of
+      Nothing -> findSolution
+      Just move -> do
+        H.modify_ _ { game = state.game { autoSolved = true } }
+        void $ tryMove { from: move.from, grabbed: move.count } move.to
+        solving <- H.gets _.solving
+        when solving (say "Solving. Press Stop or click a card to take over.")
+
 -- | Update the game after any change of position.
 changeBoard :: forall o m. MonadAff m => (Game -> Game) -> App o m Unit
 changeBoard f = do
@@ -377,8 +426,14 @@ settle :: forall o m. MonadAff m => App o m Unit
 settle = do
   finished <- H.gets won
   if finished then do
-    recordResult true
-    openDialog WonDialog
+    autoSolved <- H.gets _.game.autoSolved
+    if autoSolved then openDialog WonDialog
+    else do
+      recordResult true
+      say "You won!"
+      over <- H.liftEffect HS.create
+      void $ H.subscribe over.emitter
+      H.liftEffect $ celebrate (HS.notify over.listener CelebrationOver)
   else announceIfStuck
 
 announceIfStuck :: forall o m. MonadAff m => App o m Unit
@@ -410,9 +465,10 @@ recordResult isWin = do
 
 startDeal :: forall o m. MonadAff m => NewDeal -> App o m Unit
 startDeal next = do
+  stopSolving
   accrueTime
   state <- H.get
-  when (state.game.started && not (won state)) (recordResult false)
+  when (state.game.started && not (won state || state.game.autoSolved)) (recordResult false)
   number <- case next of
     Random -> H.liftEffect (randomInt 1 maxDeal)
     Restart -> pure state.game.deal
@@ -504,9 +560,10 @@ showHint prefix move = H.modify_ \s ->
       , game = s.game { hints = s.game.hints + 1 }
       }
 
-showOutcome :: forall o m. Nullable Json -> App o m Unit
+showOutcome :: forall o m. MonadAff m => Nullable Json -> App o m Unit
 showOutcome reply = do
   b <- H.gets present
+  solving <- H.gets _.solving
   case toMaybe reply >>= decodeOutcome of
     Just (Solved moves) -> do
       -- Remember the whole line so that following hints never go in circles.
@@ -516,8 +573,10 @@ showOutcome reply = do
           { board: b, line: M.empty }
           moves
       H.modify_ _ { solution = walk.line }
-      traverse_ (showHint "Hint") (A.head moves)
-    Just Unwinnable -> say "This position can't be won. Try undoing."
+      unless solving $ traverse_ (showHint "Hint") (A.head moves)
+    Just Unwinnable -> stopSolving *> say "This position can't be won. Try undoing."
+    Just (GaveUp _) | solving ->
+      stopSolving *> say "No winning line found from here. Undo a few moves and try again."
     Just (GaveUp moves) ->
       traverse_ (showHint "Best guess, not proven to win") (A.head (moves <> legalMoves b))
-    Nothing -> say "Hints aren't available: the solver couldn't start."
+    Nothing -> stopSolving *> say "Hint and Solve aren't available: the solver couldn't start."

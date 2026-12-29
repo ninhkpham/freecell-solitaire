@@ -5,7 +5,7 @@
 [Play it here.](https://ninhkpham.github.io/freecell-solitaire/)
 
 FreeCell Solitaire in PureScript and Halogen, with numbered Windows deals,
-undo/redo, solver-backed hints, a timer and a win/loss history.
+undo/redo, solver-backed hints, a Solve button, a timer and a win/loss history.
 
 ```sh
 npm install

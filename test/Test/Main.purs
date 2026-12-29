@@ -18,7 +18,7 @@ import FreeCell.Deal (deal, shuffled)
 import FreeCell.Game (Board, Pile(..), autoPlay, isLegal, isStuck, isWon, legalMoves, moveLimit, play, resolveMove)
 import FreeCell.History as History
 import FreeCell.Solver (Outcome(..), solve)
-import FreeCell.Stats (Result, formatTime, record, summarise)
+import FreeCell.Stats (Result, formatTime, newRecords, record, summarise)
 import FreeCell.Storage (fromSaved, toSaved)
 
 check :: String -> Boolean -> Effect Unit
@@ -87,10 +87,15 @@ main = do
       && (walk <#> rewind >>> forward >>> _.present) == (walk <#> _.present)
 
   let
-    game = walk <#> { id: "x", deal: 1, history: _, started: true, elapsed: 1234.5, undos: 1, hints: 2 }
+    game = walk <#> { id: "x", deal: 1, history: _, started: true, elapsed: 1234.5, undos: 1, hints: 2, autoSolved: true }
     reloaded = game >>= \g -> hush (parseJson (toJsonString (toSaved g)) >>= decodeJson) >>= fromSaved
   check "saved games restore with their undo history" $
     isJust game && (reloaded <#> _.history) == (game <#> _.history)
+  check "saved games remember that Solve was used" $ (reloaded <#> _.autoSolved) == Just true
+  check "saves from before Solve still load" $
+    ( hush (parseJson """{"id":"x","deal":1,"steps":[],"started":true,"elapsed":5,"undos":0,"hints":0}""" >>= decodeJson)
+        >>= fromSaved <#> _.autoSolved
+    ) == Just false
   check "saves with illegal moves are rejected" $
     isNothing (game <#> toSaved >>= \s -> fromSaved (s { steps = [ [ [ 0, 12, 1 ] ] ] }))
   check "boards survive the trip to the worker" $
@@ -103,6 +108,9 @@ main = do
     stats = summarise log'
   check "statistics" $ stats ==
     { wins: 3, losses: 1, winRate: 75, streak: 1, bestStreak: 2, bestTime: Just 30000.0, averageTime: Just 60000.0 }
+  check "a first win sets no records" $ newRecords (A.take 1 log') == { time: false, streak: false }
+  check "a faster second win sets both" $ newRecords (A.take 2 log') == { time: true, streak: true }
+  check "a slow win after a loss sets none" $ newRecords log' == { time: false, streak: false }
   check "a game is counted once" $ A.length (record (result "a" false 1.0) log') == 4
   check "times" $ map formatTime [ 0.0, 59999.0, 61000.0, 3661000.0 ] == [ "0:00", "0:59", "1:01", "1:01:01" ]
 

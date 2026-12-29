@@ -55,6 +55,16 @@ summarise log =
     let current = if r.won then s.current + 1 else 0
     in { current, best: max s.best current }
 
+-- | Whether the latest game beat an earlier best time or winning streak.
+newRecords :: Array Result -> { time :: Boolean, streak :: Boolean }
+newRecords log =
+  { time: before.wins > 0 && after.bestTime < before.bestTime
+  , streak: before.wins > 0 && after.bestStreak > before.bestStreak
+  }
+  where
+  before = summarise (A.dropEnd 1 log)
+  after = summarise log
+
 formatTime :: Number -> String
 formatTime ms =
   if hours > 0 then show hours <> ":" <> pad minutes <> ":" <> pad seconds

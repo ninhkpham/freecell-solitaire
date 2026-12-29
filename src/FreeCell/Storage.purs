@@ -19,7 +19,8 @@ import Web.HTML.Window (localStorage)
 import Web.Storage.Storage (getItem, setItem)
 
 -- | A game in progress. `started` becomes true at the first move and stays so,
--- | even if that move is undone.
+-- | even if that move is undone. `autoSolved` is true once Solve has made a move,
+-- | which keeps the game out of the statistics.
 type Game =
   { id :: String
   , deal :: Int
@@ -28,6 +29,7 @@ type Game =
   , elapsed :: Number
   , undos :: Int
   , hints :: Int
+  , autoSolved :: Boolean
   }
 
 type SavedGame =
@@ -38,6 +40,7 @@ type SavedGame =
   , elapsed :: Number
   , undos :: Int
   , hints :: Int
+  , autoSolved :: Maybe Boolean -- missing from older saves
   }
 
 toSaved :: Game -> SavedGame
@@ -49,6 +52,7 @@ toSaved g =
   , elapsed: g.elapsed
   , undos: g.undos
   , hints: g.hints
+  , autoSolved: Just g.autoSolved
   }
 
 -- | Rebuilds the board by replaying the saved moves, so a corrupt save is
@@ -67,6 +71,7 @@ fromSaved s
         , elapsed: s.elapsed
         , undos: s.undos
         , hints: s.hints
+        , autoSolved: fromMaybe false s.autoSolved
         }
 
 loadGame :: Effect (Maybe Game)

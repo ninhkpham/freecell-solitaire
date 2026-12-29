@@ -129,7 +129,7 @@ board state = HH.div
     , HP.attr (HH.AttrName "data-pile") (show (pileCode p.pile))
     , HP.attr (HH.AttrName "role") "img"
     , HP.attr (HH.AttrName "aria-label") (rankLabel p.card <> " of " <> suitName (suit p.card))
-    , HP.style (position p.x p.y <> ";z-index:" <> show (if dragged p then 100 + p.z else p.z) <> offset p)
+    , HP.style (cardPosition p <> ";z-index:" <> show (if dragged p then 100 + p.z else p.z))
     , pointerDown (PressStart p.pile (if p.movable then p.grabbed else 0))
     , HE.handler' (EventType "dblclick") \_ -> case p.pile of
         Foundation -> Nothing
@@ -150,9 +150,13 @@ board state = HH.div
     Column _ -> p.grabbed == 1
     _ -> true
   dragged p = any (\d -> d.dragging && d.from == p.pile && p.grabbed <= d.grabbed) state.press
-  offset p = case state.press of
-    Just d | dragged p -> ";transform:translate(" <> show d.dx <> "px," <> show d.dy <> "px)"
-    _ -> ""
+
+  -- Dragging changes left and top rather than adding a transform, so that a
+  -- dropped card animates from where it was let go, not from where it started.
+  cardPosition p = case state.press of
+    Just d | dragged p -> "left:" <> shifted p.x d.dx <> ";top:" <> shifted p.y d.dy
+    _ -> position p.x p.y
+  shifted at by = "calc(" <> show at <> "cqw + " <> show by <> "px)"
 
   pointerDown toAction = HE.handler' (EventType "pointerdown") (map toAction <<< ME.fromEvent)
 
